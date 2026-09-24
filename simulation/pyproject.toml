@@ -1,0 +1,15 @@
+[project]
+name = "nt3d-simulation"
+version = "0.1.0"
+description = "NT3D — Interactive Atmospheric Vortex Simulation Laboratory (moteur de simulation)"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "matplotlib>=3.8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]

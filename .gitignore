@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.venv/
+venv/
+
+# Sorties de simulation (régénérables)
+simulation/outputs/
+data/simulations/*
+!data/simulations/.gitkeep
+
+# Environnement / secrets
+.env
+
+# Node / Next.js (phase Web)
+node_modules/
+.next/
+frontend/out/
+
+# Éditeurs / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Notebooks
+.ipynb_checkpoints/

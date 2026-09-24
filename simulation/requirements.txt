@@ -1,0 +1,4 @@
+# NT3D — moteur de simulation (MVP 0.1)
+# Seules les dépendances réellement utilisées sont listées (KISS).
+numpy>=1.26
+matplotlib>=3.8
