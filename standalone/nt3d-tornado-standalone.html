@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NT3D Vortex Lab</title>
+<!-- NT3D — DWWM Numeric Tornado 3D Project · version standalone (MVP 0.1).
+     Un seul fichier : double-cliquez pour l'ouvrir dans un navigateur. Fonctionne hors ligne
+     (sans connexion, les polices Chivo sont remplacées par les polices système). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chivo:wght@400;500;700;800&family=Chivo+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: instrument bench — the field plot is the work surface; controls and readouts sit in a side rail, profiles underneath. */
+:root {
+  --bg: #f3f5f7;
+  --panel: #ffffff;
+  --line: #d9dee5;
+  --ink: #17202b;
+  --muted: #5d6877;
+  --faint: #8a94a2;
+  --accent: #1d5fd1;
+  --accent-soft: #e3ecfb;
+  --warn: #a8570a;
+  --warn-soft: #fbefe0;
+  --ok: #1d7a4c;
+  --ok-soft: #e2f3ea;
+  /* plot palettes (read by the canvas code) */
+  --div-neg: #2c5fa8;
+  --div-mid: #f4f4f2;
+  --div-pos: #b2282f;
+  --seq-lo: #f2f6fb;
+  --seq-hi: #0b3a7a;
+  --plot-ink: #17202b;
+  --plot-grid: #e6e9ee;
+  --exact: #8a94a2;
+  --numeric: #1d5fd1;
+  --particle: 23, 32, 43;
+  --font-ui: "Chivo", "Segoe UI", system-ui, sans-serif;
+  --font-data: "Chivo Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1217; --panel: #151c23; --line: #26313c; --ink: #e6ebf1; --muted: #9aa6b4; --faint: #6d7988;
+    --accent: #6ea2ff; --accent-soft: #1a2a44; --warn: #f0a85a; --warn-soft: #33240f; --ok: #5fcf96; --ok-soft: #12301f;
+    --div-neg: #4f8ee8; --div-mid: #1d242c; --div-pos: #ec5a5f; --seq-lo: #131a21; --seq-hi: #8fc0ff;
+    --plot-ink: #e6ebf1; --plot-grid: #222b35; --exact: #7d8897; --numeric: #6ea2ff; --particle: 230, 235, 241;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1217; --panel: #151c23; --line: #26313c; --ink: #e6ebf1; --muted: #9aa6b4; --faint: #6d7988;
+  --accent: #6ea2ff; --accent-soft: #1a2a44; --warn: #f0a85a; --warn-soft: #33240f; --ok: #5fcf96; --ok-soft: #12301f;
+  --div-neg: #4f8ee8; --div-mid: #1d242c; --div-pos: #ec5a5f; --seq-lo: #131a21; --seq-hi: #8fc0ff;
+  --plot-ink: #e6ebf1; --plot-grid: #222b35; --exact: #7d8897; --numeric: #6ea2ff; --particle: 230, 235, 241;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-inline: 20px; padding-block: 24px 48px; display: grid; gap: 20px; }
+
+header { display: grid; gap: 6px; }
+.eyebrow { font-family: var(--font-data); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.eyebrow .ver { color: var(--accent); }
+h1 { font-size: clamp(26px, 4vw, 38px); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; margin: 0; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 68ch; }
+
+.bench { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .bench { grid-template-columns: minmax(0, 1fr); } }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; min-width: 0; }
+.panel h2 { font-size: 12px; font-family: var(--font-data); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+
+/* field */
+.field-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.field-title { font-weight: 700; font-size: 17px; }
+.field-title small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); font-family: var(--font-data); }
+.canvas-box { position: relative; width: 100%; max-width: 100%; aspect-ratio: 1 / 1; }
+#field { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+.field-foot { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; margin-top: 10px; }
+.colorbar { display: grid; gap: 4px; min-width: 220px; flex: 1 1 260px; max-width: 420px; }
+#cbar { width: 100%; height: 12px; border-radius: 3px; border: 1px solid var(--line); display: block; }
+.cbar-labels { display: flex; justify-content: space-between; font-family: var(--font-data); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cbar-caption { font-size: 12px; color: var(--muted); }
+.probe { font-family: var(--font-data); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 2.6em; flex: 1 1 280px; }
+.probe b { color: var(--ink); font-weight: 500; }
+
+/* controls */
+.rail { display: grid; gap: 16px; }
+.ctl { display: grid; gap: 6px; }
+.ctl + .ctl { margin-top: 14px; }
+.ctl-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+label, .lbl { font-size: 13px; font-weight: 500; }
+.val { font-family: var(--font-data); font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.hint { font-size: 12px; color: var(--muted); }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 8px; padding: 3px; gap: 3px; background: var(--bg); }
+.seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--muted); padding: 6px 4px; border-radius: 6px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 700; box-shadow: 0 0 0 1px var(--line); }
+.seg button:focus-visible, .btn:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.checks label { display: inline-flex; gap: 6px; align-items: center; font-weight: 400; cursor: pointer; }
+.checks input { accent-color: var(--accent); }
+.btn { font: inherit; font-size: 13px; font-weight: 500; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.preview-tag { font-family: var(--font-data); font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 1px 6px; border-radius: 4px; letter-spacing: .04em; }
+
+/* diagnostics */
+.diag { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; font-size: 13px; }
+.diag dt { color: var(--muted); }
+.diag dd { margin: 0; text-align: right; font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 3px 8px; border-radius: 999px; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); background: var(--warn-soft); }
+.chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.status { margin-top: 12px; display: grid; gap: 6px; }
+.status p { margin: 0; font-size: 12px; color: var(--muted); }
+
+.cmd { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
+.cmd code { flex: 1; min-width: 0; font-family: var(--font-data); font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; overflow-x: auto; white-space: nowrap; user-select: all; }
+
+/* lower row */
+.lower { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; }
+@media (max-width: 900px) { .lower { grid-template-columns: minmax(0, 1fr); } }
+.profiles canvas { width: 100%; height: 340px; display: block; }
+.legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-bottom: 6px; flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw-line { width: 18px; height: 2px; background: var(--exact); }
+.sw-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--numeric); }
+.notes { font-size: 14px; }
+.notes p { margin: 0 0 10px; max-width: 65ch; }
+.eq { font-family: var(--font-data); font-size: 13px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 0 0 12px; overflow-x: auto; white-space: pre; line-height: 1.6; }
+.safety { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; max-width: 90ch; }
+</style>
+
+<style>[hidden]{display:none!important} body{margin:0} img{max-width:100%}</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow"><span>DWWM Numeric Tornado 3D Project</span><span class="ver">MVP 0.1 · version web</span></div>
+    <h1>NT3D Vortex Lab</h1>
+    <p class="lede">Un vortex 2D analytique sur une grille, sa vorticité calculée par différences finies, et la comparaison avec la solution exacte. Mêmes formules et mêmes résultats que <span style="font-family:var(--font-data)">nt3d_standalone.py</span>, recalculés en direct à chaque réglage.</p>
+  </header>
+
+  <div class="bench">
+    <section class="panel" aria-label="Champ simulé">
+      <div class="field-head">
+        <div class="field-title" id="fieldTitle">Vorticité ω<sub>z</sub><small id="fieldSub">Rankine · 128 × 128</small></div>
+        <div class="seg" role="group" aria-label="Couche affichée" style="min-width:240px">
+          <button type="button" id="layerVort" aria-pressed="true">Vorticité</button>
+          <button type="button" id="layerSpeed" aria-pressed="false">Vitesse</button>
+          <button type="button" id="layerDiv" aria-pressed="false">Divergence</button>
+        </div>
+      </div>
+      <div class="canvas-box"><canvas id="field" aria-label="Carte du champ avec vecteurs vitesse et particules traceuses"></canvas></div>
+      <div class="field-foot">
+        <div class="colorbar">
+          <canvas id="cbar" height="12"></canvas>
+          <div class="cbar-labels"><span id="cbMin">−</span><span id="cbMid">0</span><span id="cbMax">+</span></div>
+          <div class="cbar-caption" id="cbCaption">ω<sub>z</sub> (s⁻¹) · rouge : antihoraire · bleu : horaire</div>
+        </div>
+        <div class="probe" id="probe">Survolez ou touchez la carte pour lire les valeurs d'une cellule.</div>
+      </div>
+    </section>
+
+    <aside class="rail">
+      <section class="panel" aria-label="Paramètres">
+        <h2>Paramètres</h2>
+        <div class="ctl">
+          <span class="lbl">Modèle de vortex</span>
+          <div class="seg" role="group" aria-label="Modèle">
+            <button type="button" data-model="solid_body" aria-pressed="false">Solide</button>
+            <button type="button" data-model="rankine" aria-pressed="true">Rankine</button>
+            <button type="button" data-model="gaussian" aria-pressed="false">Gaussien</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <div class="ctl-row"><label for="vmax">Vitesse max V</label><span class="val" id="vmaxVal">40 m/s</span></div>
+          <input type="range" id="vmax" min="5" max="100" step="1" value="40">
+        </div>
+        <div class="ctl">
+          <div class="ctl-row"><label for="radius">Rayon de vitesse max R</label><span class="val" id="radiusVal">150 m</span></div>
+          <input type="range" id="radius" min="25" max="500" step="5" value="150">
+        </div>
+        <div class="ctl">
+          <span class="lbl">Sens de rotation</span>
+          <div class="seg" role="group" aria-label="Sens de rotation">
+            <button type="button" data-rot="1" aria-pressed="true">↺ Antihoraire</button>
+            <button type="button" data-rot="-1" aria-pressed="false">↻ Horaire</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <span class="lbl">Résolution de la grille</span>
+          <div class="seg" role="group" aria-label="Résolution">
+            <button type="button" data-nx="16" aria-pressed="false">16²</button>
+            <button type="button" data-nx="32" aria-pressed="false">32²</button>
+            <button type="button" data-nx="64" aria-pressed="false">64²</button>
+            <button type="button" data-nx="128" aria-pressed="true">128²</button>
+            <button type="button" data-nx="256" aria-pressed="false">256²</button>
+          </div>
+          <span class="hint" id="dxHint">dx = 15,63 m sur un domaine de 2 km</span>
+        </div>
+        <div class="ctl">
+          <div class="ctl-row"><label for="conv">Convergence k <span class="preview-tag">APERÇU 0.2</span></label><span class="val" id="convVal">0 s⁻¹</span></div>
+          <input type="range" id="conv" min="0" max="10" step="0.5" value="0">
+          <span class="hint">Ajoute u = −k·x, v = −k·y : l'air converge vers le centre.</span>
+        </div>
+        <div class="ctl">
+          <span class="lbl">Affichage</span>
+          <div class="checks">
+            <label><input type="checkbox" id="showArrows" checked> Vecteurs</label>
+            <label><input type="checkbox" id="showParticles" checked> Particules</label>
+            <label><input type="checkbox" id="showCore" checked> Rayon R</label>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+            <button type="button" class="btn" id="playBtn">Pause</button>
+            <button type="button" class="btn" id="resetBtn">Réinitialiser</button>
+          </div>
+          <span class="hint" id="timeHint">Particules : temps accéléré</span>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Diagnostics">
+        <h2>Diagnostics</h2>
+        <dl class="diag">
+          <dt>Vitesse max</dt><dd id="dSpeed">–</dd>
+          <dt>ω<sub>z</sub> max / min</dt><dd id="dVort">–</dd>
+          <dt>Pic exact |ω<sub>z</sub>|</dt><dd id="dExact">–</dd>
+          <dt>Écart numérique</dt><dd id="dErr">–</dd>
+          <dt>Divergence max |D|</dt><dd id="dDiv">–</dd>
+          <dt>Circulation (r &lt; 800 m)</dt><dd id="dCirc">–</dd>
+          <dt>Cellules par rayon</dt><dd id="dCells">–</dd>
+          <dt>Mémoire par champ</dt><dd id="dMem">–</dd>
+        </dl>
+        <div class="status" id="status"></div>
+        <div style="margin-top:14px">
+          <span class="lbl">Commande Python équivalente</span>
+          <div class="cmd"><code id="cmd"></code><button type="button" class="btn" id="copyBtn">Copier</button></div>
+          <span class="hint" id="cmdHint"></span>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="lower">
+    <section class="panel profiles" aria-label="Profils radiaux">
+      <h2>Profils radiaux le long de l'axe x</h2>
+      <div class="legend"><span><i class="sw-line"></i>Solution exacte</span><span><i class="sw-dot"></i>Grille (numérique)</span></div>
+      <canvas id="profiles" aria-label="Vitesse tangentielle et vorticité en fonction de la distance au centre"></canvas>
+    </section>
+    <section class="panel notes" aria-label="Explication">
+      <h2>Ce que calcule la page</h2>
+      <p id="modelNote"></p>
+      <div class="eq" id="modelEq"></div>
+      <p>La vorticité mesure la rotation locale. Elle est calculée sur la grille par différences centrées, comme <span style="font-family:var(--font-data)">numpy.gradient</span> :</p>
+      <div class="eq">ω_z = ∂v/∂x − ∂u/∂y
+∂v/∂x (i) ≈ (v[i+1] − v[i−1]) / (2·dx)</div>
+      <p>À essayer : passer à 16² déclenche le garde-fou de résolution ; le vortex gaussien montre que l'erreur est divisée par environ 4 quand dx est divisé par 2 ; la convergence crée une divergence négative sans changer la vorticité.</p>
+    </section>
+  </div>
+
+  <p class="safety">NT3D est exclusivement un simulateur informatique pédagogique. Le champ est imposé par une formule (modèle cinématique) : il ne se renforce ni ne se dissipe. Ce n'est ni un modèle de prévision météorologique ni un modèle validé de prédiction de tornades.</p>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const L = 2000;                       // côté du domaine (m)
+  const state = { model: "rankine", vmax: 40, radius: 150, rot: 1, nx: 128, conv: 0,
+                  layer: "vort", arrows: true, particles: true, core: true,
+                  playing: !matchMedia("(prefers-reduced-motion: reduce)").matches };
+  let F = null;                         // champ courant
+
+  /* ---------------- modèles de vortex (identiques au package Python) ---------------- */
+  function buildVortex(model, V, R, rot) {
+    if (model === "solid_body") {
+      const om = V / R;
+      return { core: Infinity, vt: r => rot * om * r, w: r => rot * 2 * om, Gamma: null };
+    }
+    if (model === "rankine") {
+      return { core: R,
+        vt: r => rot * (r <= R ? V * r / R : V * R / r),
+        w: r => rot * (r <= R ? 2 * V / R : 0) };
+    }
+    const rc = R / 1.1209, G = V * 2 * Math.PI * rc / 0.6382;
+    return { core: R, rc, G,
+      vt: r => r > 0 ? rot * G / (2 * Math.PI * r) * (-Math.expm1(-(r * r) / (rc * rc))) : 0,
+      w: r => rot * G / (Math.PI * rc * rc) * Math.exp(-(r * r) / (rc * rc)) };
+  }
+
+  /* ---------------- grille + champs ---------------- */
+  function compute() {
+    const n = state.nx, dx = L / n, N = n * n;
+    const xs = new Float64Array(n);
+    for (let i = 0; i < n; i++) xs[i] = -L / 2 + (i + 0.5) * dx;
+    const vx = buildVortex(state.model, state.vmax, state.radius, state.rot);
+    const k = state.conv / 1000;
+    const u = new Float64Array(N), v = new Float64Array(N), sp = new Float64Array(N);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = xs[i], y = xs[j], r = Math.hypot(x, y), idx = j * n + i;
+      const t = r > 0 ? vx.vt(r) / r : 0;
+      u[idx] = -t * y - k * x;
+      v[idx] = t * x - k * y;
+      sp[idx] = Math.hypot(u[idx], v[idx]);
+    }
+    // np.gradient : centré à l'intérieur, décentré d'ordre 1 aux bords
+    const ddx = (f, j, i) => i === 0 ? (f[j*n+1] - f[j*n]) / dx : i === n - 1 ? (f[j*n+i] - f[j*n+i-1]) / dx : (f[j*n+i+1] - f[j*n+i-1]) / (2 * dx);
+    const ddy = (f, j, i) => j === 0 ? (f[n+i] - f[i]) / dx : j === n - 1 ? (f[j*n+i] - f[(j-1)*n+i]) / dx : (f[(j+1)*n+i] - f[(j-1)*n+i]) / (2 * dx);
+    const w = new Float64Array(N), D = new Float64Array(N);
+    let wMax = -Infinity, wMin = Infinity, sMax = 0, dMax = 0, circ = 0, exactPeak = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const idx = j * n + i;
+      w[idx] = ddx(v, j, i) - ddy(u, j, i);
+      D[idx] = ddx(u, j, i) + ddy(v, j, i);
+      wMax = Math.max(wMax, w[idx]); wMin = Math.min(wMin, w[idx]);
+      sMax = Math.max(sMax, sp[idx]); dMax = Math.max(dMax, Math.abs(D[idx]));
+      const r = Math.hypot(xs[i], xs[j]);
+      exactPeak = Math.max(exactPeak, Math.abs(vx.w(r)));
+      if (r <= 0.4 * L) circ += w[idx] * dx * dx;
+    }
+    const numPeak = Math.max(Math.abs(wMax), Math.abs(wMin));
+    F = { n, dx, xs, u, v, sp, w, D, vx, k, wMax, wMin, sMax, dMax, circ, exactPeak,
+          err: exactPeak > 0 ? 100 * Math.abs(numPeak - exactPeak) / exactPeak : 0,
+          cells: isFinite(vx.core) ? vx.core / dx : Infinity };
+  }
+
+  /* ---------------- couleurs depuis les tokens ---------------- */
+  let C = {};
+  function hex(s) { s = s.trim(); if (s[0] === "#") { const h = s.slice(1); return [0, 2, 4].map(o => parseInt(h.substr(o, 2), 16)); } const m = s.match(/\d+(\.\d+)?/g); return m ? m.slice(0, 3).map(Number) : [0, 0, 0]; }
+  function readTokens() {
+    const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n);
+    C = { neg: hex(g("--div-neg")), mid: hex(g("--div-mid")), pos: hex(g("--div-pos")),
+          lo: hex(g("--seq-lo")), hi: hex(g("--seq-hi")), ink: g("--plot-ink").trim(),
+          grid: g("--plot-grid").trim(), exact: g("--exact").trim(), num: g("--numeric").trim(),
+          muted: g("--muted").trim(), part: g("--particle").trim(), panel: g("--panel").trim(),
+          font: getComputedStyle(document.body).getPropertyValue("--font-data") || "monospace" };
+  }
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  function colorFor(val, lo, hi, diverging) {
+    if (diverging) { const t = Math.max(-1, Math.min(1, val / hi)); return t < 0 ? mix(C.mid, C.neg, -t) : mix(C.mid, C.pos, t); }
+    return mix(C.lo, C.hi, Math.max(0, Math.min(1, (val - lo) / ((hi - lo) || 1))));
+  }
+  function layerSpec() {
+    if (state.layer === "speed") return { data: F.sp, lo: 0, hi: F.sMax || 1, div: false, smooth: true };
+    if (state.layer === "div") { const m = Math.max(F.dMax, 1e-12); return { data: F.D, lo: -m, hi: m, div: true, smooth: false }; }
+    const m = Math.max(Math.abs(F.wMax), Math.abs(F.wMin), 1e-12);
+    return { data: F.w, lo: -m, hi: m, div: true, smooth: false };
+  }
+
+  /* ---------------- rendu de la carte ---------------- */
+  const cv = document.getElementById("field"), ctx = cv.getContext("2d");
+  const off = document.createElement("canvas"), offCtx = off.getContext("2d");
+  const trail = document.createElement("canvas"), trCtx = trail.getContext("2d");
+  let geo = {};
+  function sizeField() {
+    const dpr = window.devicePixelRatio || 1, box = cv.getBoundingClientRect();
+    cv.width = Math.round(box.width * dpr); cv.height = Math.round(box.height * dpr);
+    const padL = 44 * dpr, padB = 34 * dpr, padT = 8 * dpr, padR = 8 * dpr;
+    const size = Math.min(cv.width - padL - padR, cv.height - padT - padB);
+    geo = { dpr, x0: padL, y0: padT, size };
+    trail.width = trail.height = Math.max(1, Math.round(size));
+  }
+  function bakeField() {
+    const n = F.n, spec = layerSpec();
+    off.width = off.height = n;
+    const img = offCtx.createImageData(n, n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const c = colorFor(spec.data[j * n + i], spec.lo, spec.hi, spec.div);
+      const p = ((n - 1 - j) * n + i) * 4;   // y vers le haut
+      img.data[p] = c[0]; img.data[p + 1] = c[1]; img.data[p + 2] = c[2]; img.data[p + 3] = 255;
+    }
+    offCtx.putImageData(img, 0, 0);
+    geo.smooth = spec.smooth;
+    drawColorbar(spec);
+  }
+  const toPx = (x, y) => [geo.x0 + (x / L + 0.5) * geo.size, geo.y0 + (0.5 - y / L) * geo.size];
+  function drawFrame() {
+    const { dpr, x0, y0, size } = geo;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.imageSmoothingEnabled = geo.smooth;
+    ctx.drawImage(off, x0, y0, size, size);
+    if (state.particles) ctx.drawImage(trail, x0, y0, size, size);
+    // vecteurs
+    if (state.arrows && F.sMax > 0) {
+      const per = 20, step = L / per, maxLen = (size / per) * 0.85;
+      ctx.strokeStyle = C.ink; ctx.fillStyle = C.ink; ctx.lineWidth = 1.5 * dpr; ctx.globalAlpha = 0.9;
+      for (let a = 0; a < per; a++) for (let b = 0; b < per; b++) {
+        const x = -L / 2 + (a + 0.5) * step, y = -L / 2 + (b + 0.5) * step, s = sample(x, y);
+        const len = Math.hypot(s[0], s[1]) / F.sMax * maxLen; if (len < 1.2 * dpr) continue;
+        const ang = Math.atan2(-s[1], s[0]), [px, py] = toPx(x, y);
+        const hx = px + Math.cos(ang) * len / 2, hy = py + Math.sin(ang) * len / 2;
+        ctx.beginPath(); ctx.moveTo(px - Math.cos(ang) * len / 2, py - Math.sin(ang) * len / 2); ctx.lineTo(hx, hy); ctx.stroke();
+        const hs = Math.min(4.5 * dpr, len * 0.45);
+        ctx.beginPath(); ctx.moveTo(hx, hy);
+        ctx.lineTo(hx - hs * Math.cos(ang - 0.45), hy - hs * Math.sin(ang - 0.45));
+        ctx.lineTo(hx - hs * Math.cos(ang + 0.45), hy - hs * Math.sin(ang + 0.45)); ctx.closePath(); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (state.core && isFinite(F.vx.core)) {
+      const [cx, cy] = toPx(0, 0);
+      ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2 * dpr;
+      ctx.beginPath(); ctx.arc(cx, cy, state.radius / L * size, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+    }
+    // cadre + axes en km
+    ctx.strokeStyle = C.grid; ctx.lineWidth = 1 * dpr; ctx.strokeRect(x0, y0, size, size);
+    ctx.fillStyle = C.muted; ctx.font = `${11 * dpr}px ${C.font}`;
+    for (const t of [-1, -0.5, 0, 0.5, 1]) {
+      const [px] = toPx(t * 1000, 0), [, py] = toPx(0, t * 1000), lab = t.toLocaleString("fr-FR");
+      ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(lab, px, y0 + size + 5 * dpr);
+      ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(lab, x0 - 6 * dpr, py);
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    ctx.fillText("x (km) → Est", x0 + size / 2, cv.height - 1 * dpr);
+    ctx.save(); ctx.translate(11 * dpr, y0 + size / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = "middle";
+    ctx.fillText("y (km) → Nord", 0, 0); ctx.restore();
+  }
+
+  /* interpolation bilinéaire du champ de vitesse */
+  function sample(x, y) {
+    const n = F.n, fx = (x + L / 2) / F.dx - 0.5, fy = (y + L / 2) / F.dx - 0.5;
+    const i = Math.max(0, Math.min(n - 2, Math.floor(fx))), j = Math.max(0, Math.min(n - 2, Math.floor(fy)));
+    const tx = Math.max(0, Math.min(1, fx - i)), ty = Math.max(0, Math.min(1, fy - j));
+    const at = (a, jj, ii) => a[jj * n + ii];
+    const bl = a => (at(a, j, i) * (1 - tx) + at(a, j, i + 1) * tx) * (1 - ty) + (at(a, j + 1, i) * (1 - tx) + at(a, j + 1, i + 1) * tx) * ty;
+    return [bl(F.u), bl(F.v)];
+  }
+
+  /* ---------------- particules traceuses ---------------- */
+  const NP = 450; let P = [];
+  const spawn = () => ({ x: (Math.random() - 0.5) * L * 0.98, y: (Math.random() - 0.5) * L * 0.98, age: Math.random() * 300 });
+  function resetParticles() { P = Array.from({ length: NP }, spawn); trCtx.clearRect(0, 0, trail.width, trail.height); }
+  function stepParticles() {
+    const s = trail.width, mpp = L / s, sMax = Math.max(F.sMax, 1e-6);
+    const dt = 1.4 * mpp / Math.min(sMax, 60) ;  // secondes simulées par image
+    document.getElementById("timeHint").textContent = `Particules : temps accéléré ×${Math.round(dt * 60)}`;
+    trCtx.globalCompositeOperation = "destination-out"; trCtx.fillStyle = "rgba(0,0,0,0.06)"; trCtx.fillRect(0, 0, s, s);
+    trCtx.globalCompositeOperation = "source-over"; trCtx.fillStyle = `rgba(${C.part}, 0.5)`;
+    for (const p of P) {
+      const a = sample(p.x, p.y), b = sample(p.x + a[0] * dt / 2, p.y + a[1] * dt / 2);  // RK2
+      p.x += b[0] * dt; p.y += b[1] * dt; p.age++;
+      if (Math.abs(p.x) > L / 2 || Math.abs(p.y) > L / 2 || p.age > 420 || (F.k > 0 && Math.hypot(p.x, p.y) < F.dx)) { Object.assign(p, spawn(), { age: 0 }); continue; }
+      trCtx.fillRect((p.x / L + 0.5) * s - 0.9, (0.5 - p.y / L) * s - 0.9, 1.8, 1.8);
+    }
+  }
+  function loop() {
+    if (state.playing && state.particles) stepParticles();
+    drawFrame();
+    requestAnimationFrame(loop);
+  }
+
+  /* ---------------- barre de couleurs ---------------- */
+  const fmt = (x, d = 4) => (x >= 0 ? "+" : "−") + Math.abs(x).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const num = (x, d) => x.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  function drawColorbar(spec) {
+    const c = document.getElementById("cbar"), dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(c.getBoundingClientRect().width * dpr) || 300; c.height = 12 * dpr;
+    const g = c.getContext("2d");
+    for (let x = 0; x < c.width; x++) {
+      const val = spec.lo + (spec.hi - spec.lo) * x / (c.width - 1), col = colorFor(val, spec.lo, spec.hi, spec.div);
+      g.fillStyle = `rgb(${col.map(Math.round).join(",")})`; g.fillRect(x, 0, 1, c.height);
+    }
+    const d = state.layer === "speed" ? 1 : 3;
+    document.getElementById("cbMin").textContent = state.layer === "speed" ? "0" : fmt(spec.lo, d);
+    document.getElementById("cbMid").textContent = state.layer === "speed" ? num(spec.hi / 2, 1) : "0";
+    document.getElementById("cbMax").textContent = state.layer === "speed" ? num(spec.hi, 1) : fmt(spec.hi, d);
+    document.getElementById("cbCaption").innerHTML = {
+      vort: "ω<sub>z</sub> (s⁻¹) · rouge : antihoraire · bleu : horaire",
+      speed: "|v| (m/s) · clair : faible · foncé : fort",
+      div: "D (s⁻¹) · bleu : convergence · rouge : divergence" }[state.layer];
+  }
+
+  /* ---------------- profils radiaux ---------------- */
+  const pc = document.getElementById("profiles"), pctx = pc.getContext("2d");
+  function drawProfiles() {
+    const dpr = window.devicePixelRatio || 1, box = pc.getBoundingClientRect();
+    pc.width = Math.round(box.width * dpr); pc.height = Math.round(box.height * dpr);
+    const W = pc.width, H = pc.height, padL = 56 * dpr, padR = 12 * dpr, padT = 8 * dpr, gap = 26 * dpr, padB = 34 * dpr;
+    const ph = (H - padT - padB - gap) / 2, pw = W - padL - padR;
+    pctx.clearRect(0, 0, W, H);
+    const n = F.n, j = n / 2, rows = [], vx = F.vx;
+    for (let i = n / 2; i < n; i++) {
+      const x = F.xs[i], y = F.xs[j], r = Math.hypot(x, y), idx = j * n + i;
+      rows.push({ r, vtN: (x * F.v[idx] - y * F.u[idx]) / r, wN: F.w[idx] });
+    }
+    const rMax = 1000, xS = r => padL + r / rMax * pw;
+    const panels = [
+      { top: padT, get: d => d.vtN, exact: r => vx.vt(r), label: "v_θ (m/s)" },
+      { top: padT + ph + gap, get: d => d.wN, exact: r => vx.w(r), label: "ω_z (s⁻¹)" }];
+    pctx.font = `${11 * dpr}px ${C.font}`;
+    for (const P of panels) {
+      const ex = []; for (let s = 0; s <= 400; s++) { const r = Math.max(1e-6, s / 400 * rMax); ex.push([r, P.exact(r)]); }
+      const vals = rows.map(P.get).concat(ex.map(e => e[1]));
+      let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals); if (hi - lo < 1e-12) hi = lo + 1;
+      const padv = (hi - lo) * 0.08; lo -= lo < 0 ? padv : 0; hi += padv;
+      const yS = v => P.top + (1 - (v - lo) / (hi - lo)) * ph;
+      // grille + graduations
+      const ticks = niceTicks(lo, hi, 4);
+      pctx.strokeStyle = C.grid; pctx.lineWidth = 1 * dpr; pctx.fillStyle = C.muted; pctx.textAlign = "right"; pctx.textBaseline = "middle";
+      for (const t of ticks) { const y = yS(t); pctx.beginPath(); pctx.moveTo(padL, y); pctx.lineTo(W - padR, y); pctx.stroke(); pctx.fillText(t.toLocaleString("fr-FR", { maximumFractionDigits: 3 }), padL - 6 * dpr, y); }
+      pctx.save(); pctx.translate(12 * dpr, P.top + ph / 2); pctx.rotate(-Math.PI / 2); pctx.textAlign = "center"; pctx.fillText(P.label, 0, 0); pctx.restore();
+      // exact
+      pctx.strokeStyle = C.exact; pctx.lineWidth = 2 * dpr; pctx.beginPath();
+      ex.forEach(([r, v], s) => s ? pctx.lineTo(xS(r), yS(v)) : pctx.moveTo(xS(r), yS(v))); pctx.stroke();
+      // numérique
+      pctx.fillStyle = C.num; const step = Math.max(1, Math.floor(rows.length / 70));
+      rows.forEach((d, s) => { if (s % step === 0 && d.r <= rMax) { pctx.beginPath(); pctx.arc(xS(d.r), yS(P.get(d)), 2.6 * dpr, 0, 2 * Math.PI); pctx.fill(); } });
+    }
+    pctx.fillStyle = C.muted; pctx.textAlign = "center"; pctx.textBaseline = "top";
+    for (let r = 0; r <= 1000; r += 200) pctx.fillText((r / 1000).toLocaleString("fr-FR"), xS(r), H - padB + 6 * dpr);
+    pctx.textBaseline = "bottom"; pctx.fillText("distance au centre r (km)", padL + pw / 2, H - 1 * dpr);
+  }
+  function niceTicks(lo, hi, count) {
+    const raw = (hi - lo) / count, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    const st = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, out = [];
+    for (let t = Math.ceil(lo / st) * st; t <= hi + 1e-12; t += st) out.push(Math.abs(t) < st * 1e-9 ? 0 : t);
+    return out;
+  }
+
+  /* ---------------- diagnostics + textes ---------------- */
+  const LABELS = { solid_body: "Rotation solide", rankine: "Rankine", gaussian: "Gaussien (Lamb-Oseen)" };
+  function updateTexts() {
+    const $ = id => document.getElementById(id);
+    $("vmaxVal").textContent = `${state.vmax} m/s`;
+    $("radiusVal").textContent = `${state.radius} m`;
+    $("convVal").textContent = state.conv ? `${num(state.conv / 1000, 4)} s⁻¹` : "0 s⁻¹";
+    $("dxHint").textContent = `dx = ${num(F.dx, 2)} m sur un domaine de 2 km`;
+    $("fieldTitle").firstChild.textContent = { vort: "Vorticité ω", speed: "Vitesse |v|", div: "Divergence D" }[state.layer];
+    $("fieldTitle").querySelector("sub").hidden = state.layer !== "vort";
+    if (state.layer === "vort") $("fieldTitle").querySelector("sub").textContent = "z";
+    $("fieldSub").textContent = `${LABELS[state.model]} · V = ${state.vmax} m/s · R = ${state.radius} m · ${F.n} × ${F.n}`;
+    $("dSpeed").textContent = `${num(F.sMax, 2)} m/s`;
+    $("dVort").textContent = `${fmt(F.wMax)} / ${fmt(F.wMin)}`;
+    $("dExact").textContent = `${num(F.exactPeak, 4)} s⁻¹`;
+    $("dErr").textContent = `${num(F.err, 2)} %`;
+    $("dDiv").textContent = `${F.dMax.toExponential(2).replace(".", ",")} s⁻¹`;
+    $("dCirc").textContent = `${Math.round(F.circ).toLocaleString("fr-FR")} m²/s`;
+    $("dCells").textContent = isFinite(F.cells) ? num(F.cells, 1) : "∞";
+    const mem = F.n * F.n * 8; $("dMem").textContent = mem >= 1048576 ? `${num(mem / 1048576, 1)} Mo` : `${num(mem / 1024, 0)} Ko`;
+
+    const st = [];
+    if (isFinite(F.cells) && F.cells < 4) st.push(`<span class="chip warn">Vortex sous-résolu</span><p>${num(F.cells, 1)} cellule(s) par rayon, minimum conseillé : 4. Augmentez la résolution ou le rayon.</p>`);
+    else st.push(`<span class="chip ok">Résolution suffisante</span>`);
+    if (state.model === "solid_body") st.push(`<p>La rotation solide accélère sans limite loin du centre (${num(F.sMax, 0)} m/s au coin) : c'est un cas de test, pas un vortex réel.</p>`);
+    if (state.model === "rankine" && F.dMax > 1e-3 && !state.conv) st.push(`<p>La divergence non nulle vient de la cassure du profil en r = R : c'est une erreur numérique, le champ exact a D = 0.</p>`);
+    if (state.conv) st.push(`<p>Convergence : D attendue = −2k = ${fmt(-2 * state.conv / 1000, 4)} s⁻¹ ; la vorticité ne change pas.</p>`);
+    $("status").innerHTML = st.join("");
+
+    const m = { solid_body: "solid_body", rankine: "rankine", gaussian: "gaussian" }[state.model];
+    let c = `python nt3d_standalone.py --model ${m} --nx ${state.nx} --vmax ${state.vmax} --radius ${state.radius}`;
+    if (state.rot === -1) c += " --rotation -1";
+    $("cmd").textContent = c;
+    $("cmdHint").textContent = state.conv ? "La convergence n'existe pas encore dans le script Python (MVP 0.2)." : "";
+
+    const notes = {
+      solid_body: ["Tout le fluide tourne comme un disque rigide. La vorticité vaut 2Ω partout : le cas le plus simple pour vérifier le calcul numérique, qui est ici exact.",
+                   `v_θ(r) = Ω·r            Ω = V/R = ${num(state.vmax / state.radius, 4)} s⁻¹\nω_z     = 2Ω = ${num(2 * state.vmax / state.radius, 4)} s⁻¹`],
+      rankine: ["Un cœur en rotation solide entouré d'une zone où la vitesse décroît en 1/r. Toute la vorticité est concentrée dans le cœur ; dehors, l'air tourne autour du centre sans tourner sur lui-même.",
+                `r ≤ R : v_θ = V·r/R     ω_z = 2V/R = ${num(2 * state.vmax / state.radius, 4)} s⁻¹\nr > R : v_θ = V·R/r     ω_z = 0`],
+      gaussian: ["Profil lisse, sans cassure : la vorticité suit une gaussienne. C'est la solution exacte d'un vortex qui diffuse par viscosité. Réglé pour atteindre V au rayon R.",
+                 `ω_z(r) = Γ/(π·rc²)·exp(−r²/rc²)\nv_θ(r) = Γ/(2π·r)·(1 − exp(−r²/rc²))\nrc = ${num(F.vx.rc || 0, 1)} m   Γ = ${Math.round(F.vx.G || 0).toLocaleString("fr-FR")} m²/s`] };
+    $("modelNote").textContent = notes[state.model][0];
+    $("modelEq").textContent = notes[state.model][1];
+  }
+
+  /* ---------------- interactions ---------------- */
+  function refresh({ particles = false } = {}) {
+    compute(); bakeField(); updateTexts(); drawProfiles();
+    if (particles) resetParticles();
+  }
+  function bindSeg(selector, key, parse) {
+    const btns = document.querySelectorAll(selector);
+    btns.forEach(b => b.addEventListener("click", () => {
+      btns.forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      state[key] = parse(b); refresh({ particles: key !== "nx" });
+    }));
+  }
+  bindSeg("[data-model]", "model", b => b.dataset.model);
+  bindSeg("[data-rot]", "rot", b => Number(b.dataset.rot));
+  bindSeg("[data-nx]", "nx", b => Number(b.dataset.nx));
+  const layerBtns = { vort: "layerVort", speed: "layerSpeed", div: "layerDiv" };
+  Object.entries(layerBtns).forEach(([k, id]) => document.getElementById(id).addEventListener("click", () => {
+    state.layer = k; Object.entries(layerBtns).forEach(([kk, ii]) => document.getElementById(ii).setAttribute("aria-pressed", String(kk === k)));
+    bakeField(); updateTexts();
+  }));
+  for (const id of ["vmax", "radius", "conv"]) document.getElementById(id).addEventListener("input", e => { state[id] = Number(e.target.value); refresh(); });
+  for (const [id, key] of [["showArrows", "arrows"], ["showParticles", "particles"], ["showCore", "core"]])
+    document.getElementById(id).addEventListener("change", e => { state[key] = e.target.checked; });
+  const playBtn = document.getElementById("playBtn");
+  const syncPlay = () => playBtn.textContent = state.playing ? "Pause" : "Lancer";
+  playBtn.addEventListener("click", () => { state.playing = !state.playing; syncPlay(); });
+  document.getElementById("resetBtn").addEventListener("click", resetParticles);
+  document.getElementById("copyBtn").addEventListener("click", e => {
+    const txt = document.getElementById("cmd").textContent, btn = e.currentTarget;
+    const done = ok => { btn.textContent = ok ? "Copié" : "Sélectionné"; setTimeout(() => btn.textContent = "Copier", 1400); };
+    try { navigator.clipboard.writeText(txt).then(() => done(true), () => { selectCmd(); done(false); }); } catch { selectCmd(); done(false); }
+  });
+  function selectCmd() { const r = document.createRange(); r.selectNodeContents(document.getElementById("cmd")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+
+  function probe(ev) {
+    const rect = cv.getBoundingClientRect(), dpr = geo.dpr;
+    const px = (ev.clientX - rect.left) * dpr, py = (ev.clientY - rect.top) * dpr;
+    const x = ((px - geo.x0) / geo.size - 0.5) * L, y = (0.5 - (py - geo.y0) / geo.size) * L;
+    const el = document.getElementById("probe");
+    if (Math.abs(x) > L / 2 || Math.abs(y) > L / 2) return;
+    const n = F.n, i = Math.min(n - 1, Math.max(0, Math.floor((x + L / 2) / F.dx))), j = Math.min(n - 1, Math.max(0, Math.floor((y + L / 2) / F.dx))), k = j * n + i;
+    const xc = F.xs[i], yc = F.xs[j];
+    el.innerHTML = `cellule [${j}, ${i}] · x = <b>${num(xc / 1000, 3)}</b> km · y = <b>${num(yc / 1000, 3)}</b> km · r = <b>${num(Math.hypot(xc, yc), 0)}</b> m<br>` +
+      `u = <b>${num(F.u[k], 2)}</b> · v = <b>${num(F.v[k], 2)}</b> · |v| = <b>${num(F.sp[k], 2)}</b> m/s · ω<sub>z</sub> = <b>${fmt(F.w[k])}</b> s⁻¹ · D = <b>${fmt(F.D[k])}</b> s⁻¹`;
+  }
+  cv.addEventListener("pointermove", probe);
+  cv.addEventListener("pointerdown", probe);
+
+  function rethemed() { readTokens(); bakeField(); drawProfiles(); trCtx.clearRect(0, 0, trail.width, trail.height); }
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rethemed);
+  new MutationObserver(rethemed).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { sizeField(); bakeField(); drawProfiles(); }, 120); });
+
+  /* ---------------- démarrage ---------------- */
+  readTokens(); sizeField(); syncPlay(); refresh({ particles: true });
+  // premières images de traînées pour une vue complète dès le chargement
+  for (let s = 0; s < 40; s++) stepParticles();
+  requestAnimationFrame(loop);
+  if (document.fonts) document.fonts.ready.then(() => { readTokens(); drawProfiles(); });
+})();
+</script>
+
+</body>
+</html>
