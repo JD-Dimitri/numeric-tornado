@@ -1,11 +1,22 @@
-# DWWM NUMERIC TORNADO 3D PROJECT — NT3D
+# Numeric Tornado — NT3D
 
-**Interactive Atmospheric Vortex Simulation Laboratory**
+**Interactive Atmospheric Vortex Simulation Laboratory** · DWWM NUMERIC TORNADO 3D PROJECT
+
+Module de météorologie de [COCKPIT SCHOOL](https://github.com/JD-Dimitri/cockpit-school).
 
 Plateforme pédagogique et scientifique pour étudier **numériquement** la formation,
 l'évolution et la dissipation de vortex atmosphériques dans un environnement simulé.
 
 > **Version actuelle : MVP 0.1** — domaine 2D, vortex analytiques, vorticité, visualisation.
+
+## Essayer tout de suite (standalone)
+
+| Fichier | Utilisation |
+|---|---|
+| [`standalone/nt3d-tornado-standalone.html`](standalone/nt3d-tornado-standalone.html) | Double-clic : laboratoire interactif dans le navigateur, hors ligne, sans installation |
+| [`standalone/nt3d_standalone.py`](standalone/nt3d_standalone.py) | `pip install numpy matplotlib` puis `python nt3d_standalone.py` (ou `--self-test`) |
+
+Les deux donnent les mêmes résultats que le moteur `simulation/` (Rankine, 128² : ω_z = 0,5333 s⁻¹, Γ = 37 699 m²/s).
 
 ---
 
@@ -38,19 +49,26 @@ Voir [`docs/scientific-model.md`](docs/scientific-model.md) et [`docs/equations.
 ## Architecture
 
 ```text
-Next.js frontend (futur)  →  FastAPI API (futur)  →  Python Simulation Engine (nt3d)  →  NumPy
+Moteur Python de référence (nt3d, NumPy)  ──portage TypeScript + tests de parité──►  COCKPIT SCHOOL
+                                                                                     (React · TypeScript · Three.js · Symfony)
 ```
 
+NT3D est le moteur scientifique de référence ; l'interface est celle de COCKPIT SCHOOL, où NT3D fournit les
+laboratoires du chapitre **Météorologie** (atmosphère, pression et vent, convection, humidité, cisaillement,
+orages et tourbillons). Le même moteur de fluides servira ensuite au chapitre **Physique du vol**
+(circulation Γ et portance, L = ρ·V·Γ).
+
 ```text
-dwwm-numeric-tornado-3d/
+numeric-tornado/
 ├── docs/                  documentation scientifique, architecture, leçons
 ├── simulation/            moteur Python (package nt3d) + tests
 │   ├── src/main.py        point d'entrée MVP 0.1
 │   ├── src/nt3d/          core · vortex · numerics · analysis · visualization
 │   │                      (+ physics · atmosphere · experiments, réservés)
 │   └── tests/             pytest
-├── api/                   FastAPI (MVP 1.0)
-├── frontend/              Next.js + React Three Fiber (MVP 1.0)
+├── standalone/            versions en un seul fichier (HTML et Python)
+├── api/                   réservé (l'API sera celle de COCKPIT SCHOOL)
+├── frontend/              réservé (l'interface sera celle de COCKPIT SCHOOL)
 ├── data/                  presets et résultats de simulations
 ├── notebooks/             explorations Jupyter
 └── scripts/               outils (setup, benchmarks)
